@@ -1,6 +1,5 @@
 from math import sqrt, floor
 
-
 class InputParser():
     def __init__(self, file="input.txt"):
         lines = None
