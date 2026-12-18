@@ -156,9 +156,12 @@ def backwardMoves(coords, grid):
         l += list(product(*[([(x, y)] if not valid(x + dx, y + dy, grid) else []) + ([(xn, yn)] if valid(xn := x - dx, yn := y - dy, grid) else []) for x, y in coords]))
     return map(tuple, l)
 
+def reachInMax(coords, distMap, maxSteps):
+    return all((distMap[y][x] <= maxSteps for x, y in coords))
+
 #For version (3) try simulation both forward and backwards.
 class Navigator:
-    def __init__(self, grid, isForward=True):
+    def __init__(self, grid, maxL, isForward=True):
         N, M = len(grid), len(grid[0])
         self.start = ROBOT if isForward else SHELTER
         self.target = SHELTER if isForward else ROBOT
@@ -166,10 +169,14 @@ class Navigator:
         self.startCoords = findCoords(grid, self.start)
         self.distMap = getDistanceMap(grid, self.target)
         self.visitedGrid = [[False]*M for _ in range(N)]
-        self.visitedState = set(tuple(self.startCoords))
+        self.W = self.startCoords[1][X] - self.startCoords[1][Y]
+        self.H = N - 2
+        self.visitedState = set([self.toID(self.startCoords)])
         self.q = [self.startCoords]
         self.qn = []
         self.getNextCoords = forwardMoves if isForward else backwardMoves
+        self.maxL = maxL
+        self.l = 0
 
     def __next__(self):
         while len(self.q):
@@ -177,28 +184,51 @@ class Navigator:
             pass
             #Implement proper step reversal.
             for nextCoords in self.getNextCoords(coords, self.grid):
-                if nextCoords not in self.visitedState and improvedMetric(nextCoords, coords, self.distMap, self.visitedGrid):
+                iD = self.toID(nextCoords)
+                if iD not in self.visitedState and reachInMax(nextCoords, self.distMap, self.maxL - self.l) and improvedMetric(nextCoords, coords, self.distMap, self.visitedGrid):
                     for xn, yn in nextCoords:
                         self.visitedGrid[yn][xn] = True
                     self.qn.append(nextCoords)
-                    self.visitedState.add(nextCoords)
+                    self.visitedState.add(iD)
         self.q = self.qn
         self.qn = []
+        self.l += 1
 
-def getLeastSimultaneousMoves3(grid):
-    startNav = Navigator(grid, True)
-    endNav = Navigator(grid, False)
+    def toID(self, coords):
+        iD = 0
+        p = 1
+        for i, xy in enumerate(coords):
+            x, y = xy
+            iD += p*(x - i*self.W - 1 + (y - 1)*self.W)
+            p *= self.W*self.H
+        return iD
+
+def getLeastSimultaneousMoves3(grid, maxL):
+    startNav = Navigator(grid, maxL, True)
+    endNav = Navigator(grid, maxL, False)
     l = 0
     while not startNav.visitedState & endNav.visitedState:
-        next(startNav if len(startNav.visitedState) <= 10*len(endNav.visitedState) else endNav)
+        if l == maxL:
+            return None
+        next(startNav if len(startNav.visitedState) <= 20*len(endNav.visitedState) else endNav)
         l += 1
         print(f"{l}:{len(startNav.visitedState)}, {len(endNav.visitedState)}")
     return l
 
+def autoGetLeastSimMoves3(grids):
+    p = 1
+    for grid in grids:
+        n = 1
+        t = None
+        while t is None:
+            t = getLeastSimultaneousMoves3(grid, n*n)
+            n += 1
+        p *= t
+    return p
+
 p = InputParser("2026/D10/input.txt")
 #print(prod((sum(getLeastMoves(grid)) for grid in p.grids)))
-print(getLeastSimultaneousMoves3(p.grids[2]))
-#print([getLeastSimultaneousMoves3(grid) for grid in p.grids])
+print(autoGetLeastSimMoves3(p.grids))
 """
 testInput:
 1 - 21
@@ -207,7 +237,7 @@ testInput:
 
 input:
 1 - 26
-2 - >21
+2 - 24
 3 - 32
 4 - 84
 5 - 411
